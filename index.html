@@ -44,6 +44,9 @@ input[type=text]{width:170px}
 .li span{flex:1}.li code{color:var(--mute);font-size:12px}
 .li.hit span{font-weight:600}
 .save{padding:3px 9px;font-size:12px}
+.crop{position:relative;display:inline-block;max-width:100%;touch-action:none;user-select:none;-webkit-user-select:none;line-height:0;cursor:crosshair;border-radius:8px;overflow:hidden}
+.crop img{max-width:100%;max-height:360px;display:block;-webkit-user-drag:none}
+.sel{position:absolute;border:2px solid #fff;outline:2px solid #000;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
 @media(max-width:560px){.result{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>Garment color, matched to Sanzo Wada</h1>
@@ -53,7 +56,7 @@ input[type=text]{width:170px}
 <div id="v-match">
 <section class="panel">
 <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload garment image">Drop a garment photo here, or click to choose<input type="file" id="imgIn" accept="image/*" hidden></div>
-<div id="detected" style="margin-top:16px"></div>
+<div id="cropWrap" style="margin-top:16px"></div><div id="detected" style="margin-top:16px"></div>
 <div class="row" style="margin-top:16px">
 <label for="hexIn">Or search by hex</label><input type="text" id="hexIn" placeholder="#a3c1ad" maxlength="7"><button id="hexGo">Search</button>
 <label for="tol" class="mute">Tolerance <span id="tolV">12</span></label><input type="range" id="tol" min="0" max="30" value="12">
@@ -121,15 +124,27 @@ for(let i=0;i<d.length;i+=4){if(d[i+3]<200)continue;const r=d[i],g=d[i+1],b=d[i+
 const k=(r>>4)<<8|(g>>4)<<4|(b>>4),e=B.get(k)||[0,0,0,0];e[0]++;e[1]+=r;e[2]+=g;e[3]+=b;B.set(k,e)}
 let best=null;B.forEach(e=>{if(!best||e[0]>best[0])best=e});return best&&toHex(best[1]/best[0],best[2]/best[0],best[3]/best[0])}
 function detected(h,src){const l=lab(h),n=C.map(c=>({c,d:dE(l,c)})).sort((a,b)=>a.d-b.d)[0];
-$('#detected').innerHTML=`<div class="result">${src?`<img src="${src}" alt="Uploaded garment">`:'<div></div>'}<div><div class="big" style="background:${h}"></div><div class="hex">${h}</div><div class="mute">${gname(h)} · rgb(${rgb(h).join(', ')}) · nearest Wada color: ${n.c[0]} ${n.c[1]}${n.d<1?'':' (ΔE '+n.d.toFixed(1)+')'}</div></div></div>`;$('#hexIn').value=h}
+$('#detected').innerHTML=`<div class="result"${src?'':' style="grid-template-columns:1fr"'}>${src?`<img src="${src}" alt="Uploaded garment">`:'<div></div>'}<div><div class="big" style="background:${h}"></div><div class="hex">${h}</div><div class="mute">${gname(h)} · rgb(${rgb(h).join(', ')}) · nearest Wada color: ${n.c[0]} ${n.c[1]}${n.d<1?'':' (ΔE '+n.d.toFixed(1)+')'}</div></div></div>`;$('#hexIn').value=h}
+function region(img,r){const W=img.naturalWidth,H=img.naturalHeight,sx=r.x*W,sy=r.y*H,sw=Math.max(1,r.w*W),sh=Math.max(1,r.h*H),k=Math.min(1,120/Math.max(sw,sh)),cw=Math.max(1,Math.round(sw*k)),ch=Math.max(1,Math.round(sh*k)),c=document.createElement('canvas');c.width=cw;c.height=ch;
+const t=c.getContext('2d');t.drawImage(img,sx,sy,sw,sh,0,0,cw,ch);const d=t.getImageData(0,0,cw,ch).data;
+const pick=skip=>{const B=new Map();for(let i=0;i<d.length;i+=4){if(d[i+3]<200)continue;const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(skip&&mx>238&&mx-mn<14)continue;const q=(r>>4)<<8|(g>>4)<<4|(b>>4),e=B.get(q)||[0,0,0,0];e[0]++;e[1]+=r;e[2]+=g;e[3]+=b;B.set(q,e)}
+let best=null;B.forEach(e=>{if(!best||e[0]>best[0])best=e});return best&&toHex(best[1]/best[0],best[2]/best[0],best[3]/best[0])};return pick(true)||pick(false)}
 function handleImage(f){if(!f||!f.type.startsWith('image/'))return;const url=URL.createObjectURL(f),img=new Image();
-img.onload=()=>{const h=dominant(img);if(!h){$('#detected').textContent='Could not read a color from this image.';return}detected(h,url);search(h)};img.src=url}
+img.onload=()=>{const w=$('#cropWrap');w.innerHTML='<p class="mute" style="margin:0 0 8px">Drag on the photo to select the area whose color you want. Tap to pick one spot.</p><div class="crop"><img alt="Uploaded garment"><div class="sel"></div></div>';
+const box=w.querySelector('.crop'),im=box.querySelector('img'),sel=box.querySelector('.sel');im.src=url;let a=null,r={x:.25,y:.25,w:.5,h:.5};
+const show=()=>{sel.style.cssText=`left:${r.x*100}%;top:${r.y*100}%;width:${r.w*100}%;height:${r.h*100}%`};
+const pt=e=>{const b=im.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))]};
+const run=()=>{const h=region(img,r);if(!h){$('#detected').textContent='Could not read a color from that area.';return}detected(h,null);search(h)};
+box.onpointerdown=e=>{a=pt(e);box.setPointerCapture(e.pointerId);r={x:a[0],y:a[1],w:0,h:0};show()};
+box.onpointermove=e=>{if(!a)return;const p=pt(e);r={x:Math.min(a[0],p[0]),y:Math.min(a[1],p[1]),w:Math.abs(p[0]-a[0]),h:Math.abs(p[1]-a[1])};show()};
+box.onpointerup=e=>{if(!a)return;a=null;if(r.w<.01||r.h<.01){const[x,y]=pt(e),s=.03;r={x:Math.max(0,x-s/2),y:Math.max(0,y-s/2),w:s,h:s};show()}run()};
+box.onpointercancel=()=>{a=null};show();run()};img.src=url}
 const drop=$('#drop'),imgIn=$('#imgIn');
 drop.onclick=()=>imgIn.click();drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();imgIn.click()}};
 imgIn.onchange=e=>handleImage(e.target.files[0]);
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');handleImage(e.dataTransfer.files[0])};
-$('#hexGo').onclick=()=>{const h=norm($('#hexIn').value);if(!h){$('#results').innerHTML='<p class="panel">Enter a 6-digit hex code, like #FACDDE.</p>';return}detected(h,null);search(h)};
+$('#hexGo').onclick=()=>{const h=norm($('#hexIn').value);if(!h){$('#results').innerHTML='<p class="panel">Enter a 6-digit hex code, like #FACDDE.</p>';return}$('#cropWrap').innerHTML='';detected(h,null);search(h)};
 $('#hexIn').onkeydown=e=>{if(e.key==='Enter')$('#hexGo').click()};
 $('#tol').oninput=e=>{tol=+e.target.value;$('#tolV').textContent=tol;const h=norm($('#hexIn').value);if(h)search(h)};
 
