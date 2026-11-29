@@ -61,7 +61,7 @@ input[type=text]{width:170px}
 <label for="hexIn">Or search by hex</label><input type="text" id="hexIn" placeholder="#a3c1ad" maxlength="7"><button id="hexGo">Search</button>
 <label for="tol" class="mute">Tolerance <span id="tolV">12</span></label><input type="range" id="tol" min="0" max="30" value="12">
 </div>
-<p class="mute" style="margin:8px 0 0">The book has 159 named colors and a photo rarely matches one exactly, so nearby colors are included. Set tolerance to 0 for exact hex only.</p>
+<p class="mute" style="margin:8px 0 0">The book has 159 named colors and a photo rarely matches one exactly, so nearby colors are included. At 0, only the single nearest Wada color is used.</p>
 </section>
 <div id="results"></div></div>
 <div id="v-browse" hidden>
@@ -104,7 +104,7 @@ b.innerHTML=`<i style="background:${c[1]}"></i><span>${c[0]}</span><code>${c[1]}
 
 /* search */
 function search(h){h=norm(h);const out=$('#results');out.innerHTML='';if(!h)return;
-const l=lab(h),near=C.map((c,i)=>({id:i+1,c,d:dE(l,c)})).sort((a,b)=>a.d-b.d),ok=near.filter(n=>n.d<=tol);
+const l=lab(h),near=C.map((c,i)=>({id:i+1,c,d:dE(l,c)})).sort((a,b)=>a.d-b.d),ok=near.filter((n,i)=>i===0||n.d<=tol);
 if(!ok.length){const n=near[0];out.innerHTML=`<p class="panel">No named color within tolerance ${tol}. Closest is <strong>${n.c[0]}</strong> ${n.c[1]} (ΔE ${n.d.toFixed(1)}). Raise the tolerance to include it.</p>`;return}
 const ids=ok.map(n=>n.id),all=X.filter(x=>x[4].some(i=>ids.includes(i))),found=all.filter(x=>!msz||x[1]===msz);
 const exact=ok.some(n=>n.c[1]===h);
@@ -124,7 +124,7 @@ for(let i=0;i<d.length;i+=4){if(d[i+3]<200)continue;const r=d[i],g=d[i+1],b=d[i+
 const k=(r>>4)<<8|(g>>4)<<4|(b>>4),e=B.get(k)||[0,0,0,0];e[0]++;e[1]+=r;e[2]+=g;e[3]+=b;B.set(k,e)}
 let best=null;B.forEach(e=>{if(!best||e[0]>best[0])best=e});return best&&toHex(best[1]/best[0],best[2]/best[0],best[3]/best[0])}
 function detected(h,src){const l=lab(h),n=C.map(c=>({c,d:dE(l,c)})).sort((a,b)=>a.d-b.d)[0];
-$('#detected').innerHTML=`<div class="result"${src?'':' style="grid-template-columns:1fr"'}>${src?`<img src="${src}" alt="Uploaded garment">`:'<div></div>'}<div><div class="big" style="background:${h}"></div><div class="hex">${h}</div><div class="mute">${gname(h)} · rgb(${rgb(h).join(', ')}) · nearest Wada color: ${n.c[0]} ${n.c[1]}${n.d<1?'':' (ΔE '+n.d.toFixed(1)+')'}</div></div></div>`;$('#hexIn').value=h}
+$('#detected').innerHTML=`<div class="result"${src?'':' style="grid-template-columns:1fr"'}>${src?`<img src="${src}" alt="Uploaded garment">`:'<div></div>'}<div><div class="big" style="background:${h}"></div><div class="hex">${h}</div><div class="mute">Nearest Wada color: <strong style="color:var(--ink)">${n.c[0]}</strong> <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${n.c[1]};vertical-align:-1px;border:1px solid var(--line)"></span> ${n.c[1]}${n.d<1?'':' (ΔE '+n.d.toFixed(1)+')'}<br>rgb(${rgb(h).join(', ')}) · ${gname(h)}</div></div></div>`;$('#hexIn').value=h}
 function region(img,r){const W=img.naturalWidth,H=img.naturalHeight,sx=r.x*W,sy=r.y*H,sw=Math.max(1,r.w*W),sh=Math.max(1,r.h*H),k=Math.min(1,120/Math.max(sw,sh)),cw=Math.max(1,Math.round(sw*k)),ch=Math.max(1,Math.round(sh*k)),c=document.createElement('canvas');c.width=cw;c.height=ch;
 const t=c.getContext('2d');t.drawImage(img,sx,sy,sw,sh,0,0,cw,ch);const d=t.getImageData(0,0,cw,ch).data;
 const pick=skip=>{const B=new Map();for(let i=0;i<d.length;i+=4){if(d[i+3]<200)continue;const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(skip&&mx>238&&mx-mn<14)continue;const q=(r>>4)<<8|(g>>4)<<4|(b>>4),e=B.get(q)||[0,0,0,0];e[0]++;e[1]+=r;e[2]+=g;e[3]+=b;B.set(q,e)}
